@@ -191,3 +191,24 @@ curl -L "http://localhost:8091/v1/videos/${video_id}/content" -o sana_wm_output.
   [`tests/e2e/offline_inference/test_sana_wm.py`](../../tests/e2e/offline_inference/test_sana_wm.py).
   Putting `output_type` in `extra_params` does not work: it lands in
   `sampling_params.extra_args`, while the pipeline reads the top-level field.
+
+#### Step-caching acceleration (optional)
+
+SANA-WM supports opt-in `sea_cache` on the Stage-1 DiT. Caching is disabled by
+default; when disabled, output is bit-identical to the uncached path.
+
+On a single RTX 4090 (24 GB, `768x512`, `81` frames, `60` steps,
+`guidance_scale=5.0`, `seed=42`, `TORCH_SDPA`, eager mode):
+
+| Backend | Setting | End-to-end latency | Speedup | Skipped forwards | PSNR (dB) | SSIM | LPIPS (Alex) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| None | — | 58.22 s | 1.00x | 0 / 120 | inf | 1.0000 | 0.0000 |
+| `sea_cache` | `sea_threshold=0.15` | 31.20 s | 1.87x | 58 / 120 | 40.94 | 0.9917 | 0.0059 |
+| `sea_cache` | `sea_threshold=0.25` (default) | 25.37 s | 2.29x | 70 / 120 | 36.17 | 0.9831 | 0.0141 |
+| `sea_cache` | `sea_threshold=0.35` | 23.58 s | 2.47x | 74 / 120 | 33.18 | 0.9694 | 0.0203 |
+
+Enable SeaCache:
+
+```bash
+--cache-backend sea_cache --cache-config '{"sea_threshold": 0.25}'
+```
