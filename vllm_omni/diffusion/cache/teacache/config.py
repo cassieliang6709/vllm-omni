@@ -132,6 +132,15 @@ _MODEL_COEFFICIENTS = {
         9.16173963457422,
         -0.1102826051200547,
     ],
+    # SANA-WM Stage-1 DiT coefficients fitted from 3 full-compute 60-step
+    # trajectories (354 CFG step pairs) at 768x512x81 on RTX 4090.
+    "SanaWmTransformer3DModel": [
+        -1.20437188e03,
+        4.66041980e02,
+        -4.13027980e01,
+        1.03397811e00,
+        5.38580534e-02,
+    ],
     # MiniMax-H3 FL2VA coefficients.
     "MiniMaxH3DiTModel": [
         2.283704065852778e03,
@@ -147,6 +156,7 @@ _MODEL_DEFAULT_REL_L1_THRESH = {
     "MingImageTransformer2DModel": 0.3,
     "MammothModa2Transformer2DModel": 0.075,
     "MiniMaxH3DiTModel": 0.17,
+    "SanaWmTransformer3DModel": 0.1,
 }
 
 

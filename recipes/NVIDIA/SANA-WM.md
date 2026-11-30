@@ -194,14 +194,15 @@ curl -L "http://localhost:8091/v1/videos/${video_id}/content" -o sana_wm_output.
 
 #### Step-caching acceleration (optional)
 
-SANA-WM supports opt-in `sea_cache` on the Stage-1 DiT. Caching is disabled by
-default; when disabled, output is bit-identical to the uncached path.
+SANA-WM supports both `sea_cache` (recommended) and `tea_cache` on the Stage-1
+DiT. Caching is disabled by default; when disabled, output is bit-identical to
+the uncached path.
 
 On a single RTX 4090 (24 GB, `768x512`, `81` frames, `60` steps,
-`guidance_scale=5.0`, `seed=42`, `TORCH_SDPA`, eager mode). Latency for no cache
-and the default threshold is the mean of 3 alternating runs after warm-up; for
-`0.15` and `0.35` it is the fastest of 6 runs, because the GPU was shared with
-other jobs during that sweep.
+`guidance_scale=5.0`, `seed=42`, `TORCH_SDPA`, eager mode). Latency for no cache,
+the `sea_cache` default and both `tea_cache` rows is the mean of 3 alternating
+runs after warm-up; for `sea_cache` `0.15` and `0.35` it is the fastest of 6
+runs, because the GPU was shared with other jobs during that sweep.
 
 | Backend | Setting | End-to-end latency | Speedup | Skipped forwards | PSNR (dB) | SSIM | LPIPS (Alex) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -209,9 +210,17 @@ other jobs during that sweep.
 | `sea_cache` | `sea_threshold=0.15` | 23.89 s | 1.87x | 58 / 120 | 40.94 | 0.9917 | 0.0059 |
 | `sea_cache` | `sea_threshold=0.25` (default) | 19.59 s | 2.28x | 70 / 120 | 36.17 | 0.9831 | 0.0140 |
 | `sea_cache` | `sea_threshold=0.35` | 18.32 s | 2.44x | 74 / 120 | 33.18 | 0.9694 | 0.0203 |
+| `tea_cache` | `rel_l1_thresh=0.10` (default) | 24.63 s | 1.82x | 56 / 120 | 28.71 | 0.9273 | 0.0612 |
+| `tea_cache` | `rel_l1_thresh=0.15` | 18.14 s | 2.47x | 74 / 120 | 25.72 | 0.8949 | 0.0930 |
 
-Enable SeaCache:
+Enable SeaCache (recommended for quality/speed trade-off):
 
 ```bash
 --cache-backend sea_cache --cache-config '{"sea_threshold": 0.25}'
+```
+
+Enable TeaCache:
+
+```bash
+--cache-backend tea_cache --cache-config '{"rel_l1_thresh": 0.10}'
 ```

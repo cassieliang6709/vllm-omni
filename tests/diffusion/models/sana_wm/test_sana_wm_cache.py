@@ -8,11 +8,13 @@ import torch
 from vllm.utils.network_utils import get_file_store_init_method
 
 from vllm_omni.diffusion.cache.seacache import SeaCacheBackend, SeaCacheRootHook
+from vllm_omni.diffusion.cache.teacache.config import TeaCacheConfig
 from vllm_omni.diffusion.cache.teacache.extractors import (
     EXTRACTOR_REGISTRY,
     extract_sana_wm_context,
     get_extractor,
 )
+from vllm_omni.diffusion.cache.teacache.hook import TeaCacheHook, apply_teacache_hook
 from vllm_omni.diffusion.config import set_current_diffusion_config
 from vllm_omni.diffusion.data import DiffusionCacheConfig, OmniDiffusionConfig
 from vllm_omni.diffusion.distributed.parallel_state import (
@@ -199,3 +201,58 @@ def test_sana_wm_extractor_edge_cases():
 
     with pytest.raises(TypeError, match="Unexpected SANA-WM transformer kwargs"):
         extract_sana_wm_context(model, latents, 500.0, unknown_arg=1)
+
+
+def test_sana_wm_teacache_hook_cfg_branch_isolation():
+    model = _tiny_sana_wm_transformer()
+    latents = torch.randn(1, 4, 3, 2, 2)
+    prompt_pos = torch.randn(1, 4, 16)
+    prompt_neg = torch.randn(1, 4, 16)
+    t0 = torch.tensor([[[0.0, 900.0, 900.0]]])
+    t1 = torch.tensor([[[0.0, 899.0, 899.0]]])
+
+    with torch.no_grad():
+        ref_pos = model(latents, t0, encoder_hidden_states=prompt_pos)
+        ref_neg = model(latents, t0, encoder_hidden_states=prompt_neg)
+
+    cfg = TeaCacheConfig(
+        rel_l1_thresh=10.0,
+        coefficients=[0.0, 0.0, 0.0, 1.0, 0.0],
+        transformer_type="SanaWmTransformer3DModel",
+    )
+    apply_teacache_hook(model, cfg)
+    hook = model._hook_registry.get_hook(TeaCacheHook._HOOK_NAME)
+    assert isinstance(hook, TeaCacheHook)
+
+    with torch.no_grad():
+        model.cfg_branch = "positive"
+        out_pos_0 = model(latents, t0, encoder_hidden_states=prompt_pos)
+        model.cfg_branch = "negative"
+        out_neg_0 = model(latents, t0, encoder_hidden_states=prompt_neg)
+        assert torch.equal(out_pos_0, ref_pos)
+        assert torch.equal(out_neg_0, ref_neg)
+
+        # Second step with very small change should reuse cached residual per branch
+        model.cfg_branch = "positive"
+        out_pos_1 = model(latents, t1, encoder_hidden_states=prompt_pos)
+        model.cfg_branch = "negative"
+        out_neg_1 = model(latents, t1, encoder_hidden_states=prompt_neg)
+        assert out_pos_1.shape == ref_pos.shape
+        assert out_neg_1.shape == ref_neg.shape
+        assert not torch.equal(out_pos_1, out_neg_1)
+
+
+def test_sana_wm_teacache_backend_defaults():
+    from vllm_omni.diffusion.cache.teacache import TeaCacheBackend
+
+    pipe = object.__new__(SanaWmPipeline)
+    torch.nn.Module.__init__(pipe)
+    pipe.transformer = _tiny_sana_wm_transformer()
+
+    backend = TeaCacheBackend(DiffusionCacheConfig())
+    backend.enable(pipe)
+    hook = pipe.transformer._hook_registry.get_hook(TeaCacheHook._HOOK_NAME)
+    assert isinstance(hook, TeaCacheHook)
+    assert hook.config.transformer_type == "SanaWmTransformer3DModel"
+    assert hook.config.rel_l1_thresh == pytest.approx(0.1)
+    assert len(hook.config.coefficients) == 5
